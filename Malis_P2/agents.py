@@ -140,7 +140,27 @@ class BestPlan:
         self.policy = np.zeros((HOURS, SIZE, SIZE), dtype=int)
 
     def solve(self, bay):
-        raise NotImplementedError("Task 5")
+        """Backward induction: fill self.value and self.policy, from hour 11 down to 0."""
+        # go through the states from the last hour to the first
+        for t in range(HOURS - 1, -1, -1):
+            for x in range(SIZE):
+                for y in range(SIZE):
+                    best_value = -np.inf
+                    best_action = 0
+                    for a in range(N_ACTIONS):
+                        next_state, reward, done = bay.model((t, x, y), a)
+                        if done:
+                            future = 0.0              # day over: nothing more to gain
+                        else:
+                            nt, nx, ny = next_state
+                            future = self.value[nt, nx, ny]   # already computed (hour t+1)
+                        q = reward + future           # Bellman optimality equation
+                        if q > best_value:
+                            best_value = q
+                            best_action = a
+
+                    self.value[t, x, y] = best_value
+                    self.policy[t, x, y] = best_action
 
     def act(self, state):
         """Best action for state (hour, x, y)."""
