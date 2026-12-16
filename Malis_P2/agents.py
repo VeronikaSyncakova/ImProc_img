@@ -182,18 +182,45 @@ class QLearningAgent(LearningAgent):
     Note: without discount (gamma = 1), Q(state, action) estimates the catch
     from that state until night, not the catch of a single hour.
 
-    Describe here what the agent keeps in memory, how it chooses, and what each
-    parameter means. Add the parameters you need (call super().__init__ first).
+    Q[t, x, y, a] stores the estimated discounted future net catch in kg
+    after taking action a at state (t, x, y) and acting greedily thereafter.
+    alpha is the learning rate, epsilon the probability of random exploration,
+    initial_value the initial estimate of every state-action pair, and gamma
+    the discount factor. seed controls random exploration and tie-breaking.
+    No model, map, or mean catches are accessed during learning.
     """
 
+    def __init__(self, alpha=0.1, epsilon=0.1, initial_value=0.0,
+                    gamma=1.0, seed=None):
+            super().__init__(gamma=gamma, seed=seed)
+            if not 0 < alpha <= 1:
+                raise ValueError("alpha must be in (0, 1]")
+            if not 0 <= epsilon <= 1 or not 0 <= gamma <= 1:
+                raise ValueError("epsilon and gamma must be in [0, 1]")
+            self.alpha = float(alpha)
+            self.epsilon = float(epsilon)
+            self.initial_value = float(initial_value)
+            self.Q = np.full((HOURS, SIZE, SIZE, N_ACTIONS),
+                            self.initial_value, dtype=float)
+
     def choose(self, state):
-        raise NotImplementedError("Task 8")
+        """Epsilon-greedy behavior; break greedy ties uniformly at random."""
+        if self.rng.random() < self.epsilon:
+            return int(self.rng.integers(N_ACTIONS))
+        values = self.Q[state]
+        tied = np.flatnonzero(values == values.max())
+        return int(tied[0] if len(tied) == 1 else self.rng.choice(tied))
 
     def update(self, state, action, reward, next_state, next_action, done):
-        raise NotImplementedError("Task 8")
+        """One Q-learning update; the sampled next action is not the target."""
+        index = (*state, action)
+        future = 0.0 if done else self.Q[next_state].max()
+        target = reward + self.gamma * future
+        self.Q[index] += self.alpha * (target - self.Q[index])
 
     def greedy(self, state):
-        raise NotImplementedError("Task 8")
+        """Deterministic greedy policy for reproducible route evaluation."""
+        return int(self.Q[state].argmax())
 
 
 # Tasks 11 and 12 (optional): add your SARSA agent below, as a subclass of LearningAgent
