@@ -225,3 +225,43 @@ class QLearningAgent(LearningAgent):
 
 # Tasks 11 and 12 (optional): add your SARSA agent below, as a subclass of LearningAgent
 # (or of your QLearningAgent, if you want to reuse its code).
+
+class ScheduledQLearningAgent(QLearningAgent):
+    """Q-learning with an optional decreasing exploration probability.
+
+    decay_days=None preserves the original, fixed-epsilon behavior.
+    Otherwise epsilon on day d is epsilon / (1 + d / decay_days).
+    The original QLearningAgent update is inherited unchanged.
+    """
+
+    def __init__(self, alpha=0.1, epsilon=0.1, initial_value=0.0,
+                 gamma=1.0, seed=None, decay_days=None):
+        super().__init__(alpha=alpha, epsilon=epsilon,
+                         initial_value=initial_value, gamma=gamma, seed=seed)
+        if decay_days is not None and decay_days <= 0:
+            raise ValueError("decay_days must be positive or None")
+        self.decay_days = decay_days
+
+    def choose(self, state):
+        if self.decay_days is None:
+            return super().choose(state)
+        epsilon_today = self.epsilon / (1 + self.day / self.decay_days)
+        if self.rng.random() < epsilon_today:
+            return int(self.rng.integers(N_ACTIONS))
+        values = self.Q[state]
+        tied = np.flatnonzero(values == values.max())
+        return int(tied[0] if len(tied) == 1 else self.rng.choice(tied))
+
+
+class SARSAAgent(ScheduledQLearningAgent):
+    """SARSA: on-policy TD control with fixed or decreasing epsilon.
+
+    Reuses action selection, initialization and the Q table. The sole update
+    difference is using the value of the next action that was actually chosen.
+    """
+
+    def update(self, state, action, reward, next_state, next_action, done):
+        index = (*state, action)
+        future = 0.0 if done else self.Q[(*next_state, next_action)]
+        target = reward + self.gamma * future
+        self.Q[index] += self.alpha * (target - self.Q[index])
